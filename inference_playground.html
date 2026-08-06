@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The inference cost equation — playground</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f4f3f0; --surface-1: #fcfcfb;
+    --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #8a8983;
+    --border: #e2e0da;
+    --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #4a3aa7;
+    --good: #008300; --bad: #e34948;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface-0: #121211; --surface-1: #1a1a19;
+      --text-primary: #ffffff; --text-secondary: #c3c2b7; --text-muted: #82817a;
+      --border: #33332f;
+      --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #9085e9;
+      --good: #3fae3f; --bad: #e66767;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface-0); color: var(--text-primary);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 21px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--text-secondary); margin: 0 0 20px; }
+  .modes { display: inline-flex; border: 1px solid var(--border); border-radius: 10px;
+           overflow: hidden; margin-bottom: 18px; }
+  .modes button { border: 0; padding: 8px 18px; font: inherit; cursor: pointer;
+                  background: var(--surface-1); color: var(--text-secondary); }
+  .modes button.on { background: var(--series-1); color: #fff; }
+  .eq { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+        padding: 14px 18px; margin-bottom: 18px; font-size: 15px; }
+  .eq .frm { font-family: ui-monospace, Consolas, monospace; font-size: 14px;
+             color: var(--text-secondary); }
+  .eq .live { font-family: ui-monospace, Consolas, monospace; font-size: 15px; margin-top: 6px; }
+  .eq .live b { font-weight: 600; }
+  .cols { display: grid; grid-template-columns: 340px 1fr; gap: 18px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  .panel { background: var(--surface-1); border: 1px solid var(--border);
+           border-radius: 12px; padding: 16px 18px; }
+  .sl { margin-bottom: 16px; }
+  .sl .row1 { display: flex; justify-content: space-between; align-items: baseline; }
+  .sl label { font-weight: 600; font-size: 14px; }
+  .sl .val { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .sl input[type=range] { width: 100%; accent-color: var(--series-1); margin: 6px 0 2px; }
+  .sl .def { font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
+  .fill { height: 8px; border-radius: 4px; background: var(--surface-0);
+          border: 1px solid var(--border); overflow: hidden; margin: 4px 0 2px; }
+  .fill > div { height: 100%; background: var(--series-1); border-radius: 4px 0 0 4px; }
+  .outs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 560px) { .outs { grid-template-columns: repeat(2, 1fr); } }
+  .out { background: var(--surface-0); border: 1px solid var(--border); border-radius: 10px;
+         padding: 10px 12px; }
+  .out .k { font-size: 11.5px; color: var(--text-muted); }
+  .out .v { font-size: 17px; font-weight: 600; font-family: ui-monospace, Consolas, monospace; }
+  .out .n { font-size: 11.5px; color: var(--text-secondary); }
+  .verdict { border-radius: 10px; padding: 12px 14px; font-weight: 600; margin-bottom: 14px;
+             border: 1px solid var(--border); background: var(--surface-0); }
+  .verdict small { display: block; font-weight: 400; color: var(--text-secondary); margin-top: 2px; }
+  .verdict .word { font-weight: 700; }
+  .scen { margin-bottom: 12px; }
+  .scen .lbl { font-size: 12px; color: var(--text-muted); margin-right: 4px; }
+  .scen .row { margin-bottom: 6px; }
+  .scbtn { border: 1px solid var(--border); background: var(--surface-0);
+           color: var(--text-secondary); border-radius: 999px; padding: 3px 11px;
+           font-size: 12px; cursor: pointer; margin: 2px 4px 2px 0; font-family: inherit; }
+  .scbtn.on { background: var(--series-1); border-color: var(--series-1); color: #fff; }
+  .scen .note { font-size: 12px; color: var(--text-secondary); line-height: 1.45; margin-top: 4px; }
+  .chartbox { position: relative; }
+  .legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--text-secondary);
+            margin: 8px 0 4px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px;
+              vertical-align: middle; margin-right: 6px; }
+  .legend i.dash { background: repeating-linear-gradient(90deg, var(--series-4) 0 4px, transparent 4px 7px) !important; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface-1);
+         border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px;
+         font: 12px/1.4 ui-monospace, Consolas, monospace; display: none;
+         box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; z-index: 5; }
+  .hint { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--border);
+           vertical-align: top; }
+  th { font-size: 12px; color: var(--text-muted); border-top: 0; font-weight: 600; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  td:nth-child(2) { color: var(--text-secondary); white-space: nowrap; }
+  td:nth-child(3) { color: var(--text-secondary); }
+  h2 { font-size: 16px; font-weight: 600; margin: 26px 0 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>The inference cost equation</h1>
+  <p class="sub">cost per unit = rent ÷ (throughput × utilization) — drag the sliders and watch every piece move.</p>
+
+  <div class="modes">
+    <button id="mBakery" onclick="setMode('bakery')">Bakery</button>
+    <button id="mGpu" onclick="setMode('gpu')">GPU</button>
+  </div>
+
+  <div class="eq">
+    <div class="frm" id="eqForm"></div>
+    <div class="live" id="eqLive"></div>
+  </div>
+
+  <div class="cols">
+    <div class="panel" id="sliders"></div>
+    <div class="panel">
+      <div class="outs" id="outs"></div>
+      <div class="verdict" id="verdict"></div>
+      <div class="scen" id="scen"></div>
+      <div class="chartbox">
+        <div class="legend">
+          <span><i style="background:var(--series-1)"></i><span id="legCost"></span></span>
+          <span><i style="background:var(--series-2)"></i>market price</span>
+          <span id="legComp1" style="display:none"><i class="dash"></i><span id="legComp1t"></span></span>
+        </div>
+        <svg id="chart" width="100%" viewBox="0 0 600 220" style="display:block"></svg>
+        <div id="useBox" style="display:none">
+          <div class="legend">
+            <span><i style="background:var(--series-1)"></i><span id="legUse"></span></span>
+          </div>
+          <svg id="chart3" width="100%" viewBox="0 0 600 200" style="display:block"></svg>
+        </div>
+        <div class="tip" id="tip"></div>
+        <div class="hint" id="chartHint"></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>The dictionary</h2>
+  <table>
+    <tr><th>GPU term</th><th>Bakery version</th><th>What it actually means</th></tr>
+    <tr><td>GPU rent ($/hr)</td><td>oven rent</td><td>You pay for time, whether or not anything is being produced. This is the only cost.</td></tr>
+    <tr><td>Forward pass</td><td>one bake cycle</td><td>One read of the model's weights through the chip. Out comes one token for each user in the batch.</td></tr>
+    <tr><td>Batch size</td><td>loaves per bake</td><td>How many users share a single pass. Driven by demand — you need traffic to fill the seats.</td></tr>
+    <tr><td>Throughput</td><td>loaves per busy hour</td><td>Passes per second × batch size. Units produced while the machine has work.</td></tr>
+    <tr><td>Utilization</td><td>share of day with orders</td><td>Fraction of rented hours with real demand. Idle hours cost full rent and produce nothing.</td></tr>
+    <tr><td>Latency</td><td>customer wait</td><td>Each user gets one token per pass, so their personal speed = passes/sec. Stuffing the batch eventually slows every pass — everyone feels it.</td></tr>
+    <tr><td>Cost per token</td><td>cost per loaf</td><td>rent ÷ (throughput × utilization). The number this whole page computes.</td></tr>
+    <tr><td>Market price</td><td>price per loaf</td><td>Set by competition, not by your costs. You are a price-taker.</td></tr>
+    <tr><td>Margin</td><td>profit per loaf</td><td>Price − cost. The sliver every inference provider fights over.</td></tr>
+  </table>
+</div>
+
+<script>
+const CFG = {
+  bakery: {
+    unit: 'loaf', costLabel: 'your cost per loaf',
+    eqForm: 'cost per loaf = oven rent ÷ (loaves per busy hour × utilization)',
+    costYMax: 3, latYMax: 60, latThr: 45,
+    latLabel: 'customer wait (minutes)', latThrLabel: 'customers walk out above this',
+    latFmt: v => v.toFixed(0) + ' min wait',
+    techs: [
+      { key: 'quant', label: 'Par-baked dough', mods: { baseMult: 0.5 },
+        note: 'Competitor pre-bakes the dough halfway — heating drops from 20 to 10 min. Their fixed cost halves; the biggest gains are at small batches, where heating dominated.' },
+      { key: 'kv', label: 'Slicker loading', mods: { perMult: 0.4 },
+        note: 'Competitor loads loaves in 24 sec instead of 1 min. The per-loaf cost shrinks, so filling the oven keeps paying longer — and waits grow slower as it fills.' },
+      { key: 'chip', label: 'Fancier oven', mods: { speedMult: 1.5 },
+        note: 'Competitor bought a 1.5× faster oven — heating AND loading both speed up. Whole curve drops, shape unchanged. This is the new-chip-generation move.' },
+      { key: 'spec', label: 'Twin molds', mods: { tokMult: 2 },
+        note: 'Competitor bakes 2 loaves per slot — same bake, double the bread. Cost per loaf halves without touching the oven.' }
+    ],
+    uses: [
+      { name: 'counter customer', thr: 25 },
+      { name: 'lunch pre-order', thr: 35 },
+      { name: 'overnight wholesale', thr: null }
+    ],
+    useNote: 'Each marker = the fullest oven that customer type tolerates (their wait limit), and the cost per loaf you can reach serving them. Patient customers = cheap bread.',
+    sliders: {
+      rent:  { min: 5, max: 20, step: 0.5, val: 10, label: 'Oven rent',
+               fmt: v => '$' + v.toFixed(2) + '/hr',
+               def: 'The meter runs all day, baking or not.' },
+      speed: { min: 0.5, max: 2, step: 0.05, val: 1, label: 'Oven quality',
+               fmt: v => v.toFixed(2) + '×',
+               def: 'A better oven heats and loads faster — every bake shrinks.' },
+      batch: { min: 1, max: 20, step: 1, val: 10, label: 'Loaves per bake', fillMax: 20,
+               fmt: v => v + ' loaves',
+               def: 'How full the oven is each cycle. Needs enough orders to fill it.' },
+      util:  { min: 5, max: 100, step: 1, val: 50, label: 'Utilization',
+               fmt: v => v + '% of the day',
+               def: 'Share of the day you actually have orders. Empty hours still cost rent.' },
+      price: { min: 0.05, max: 3, step: 0.05, val: 1.2, label: 'Market price',
+               fmt: v => '$' + v.toFixed(2) + '/loaf',
+               def: 'What the bakery across the street charges. You must match it.' }
+    }
+  },
+  gpu: {
+    unit: 'M tokens', costLabel: 'your cost per M tokens',
+    eqForm: 'cost per token = GPU rent ÷ (throughput × utilization)',
+    costYMax: 8, latYMax: 100, latThr: 18,
+    latLabel: 'speed each user sees (tok/s)', latThrLabel: 'users churn below this',
+    latFmt: v => v.toFixed(0) + ' tok/s',
+    techs: [
+      { key: 'quant', label: 'Quantization', mods: { baseMult: 0.5 },
+        note: 'Competitor serves the model at 8-bit — half the bytes to read per pass. Their fixed cost halves; biggest gains at small batch, where the weight-read dominated. (Done sloppily, this also dumbs the model down — the article’s silent-quantization scandal.)' },
+      { key: 'kv', label: 'KV-cache tricks', mods: { perMult: 0.4 },
+        note: 'Competitor compresses each user’s KV cache — the per-rider baggage shrinks. Batching keeps paying longer, and per-user speed degrades slower as the batch fills. Crucial for long-context work.' },
+      { key: 'chip', label: 'Next-gen chip', mods: { speedMult: 1.5 },
+        note: 'Competitor is on 1.5× the memory bandwidth (think H100 → H200). Everything moves faster; whole curve drops, shape unchanged. Available to everyone — advantage lasts one generation.' },
+      { key: 'spec', label: 'Speculative decoding', mods: { tokMult: 1.8 },
+        note: 'Competitor gets ~1.8 tokens per pass via a draft model. Same pass cost, more output — AND users see faster streams, so they can also run bigger batches before the pain line.' }
+    ],
+    uses: [
+      { name: 'voice assistant', thr: 45 },
+      { name: 'chatbot', thr: 30 },
+      { name: 'overnight batch job', thr: null }
+    ],
+    useNote: 'Each marker = the biggest batch that use case tolerates (its speed floor), and the cost you can reach serving it. Latency-tolerant customers = cheap tokens — this is why batch APIs cost ~50% less.',
+    sliders: {
+      rent:  { min: 0.5, max: 5, step: 0.1, val: 2, label: 'GPU rent',
+               fmt: v => '$' + v.toFixed(2) + '/hr',
+               def: 'You pay for the GPU every hour, whether or not requests arrive.' },
+      speed: { min: 0.5, max: 2, step: 0.05, val: 1, label: 'Memory bandwidth',
+               fmt: v => v.toFixed(2) + '×',
+               def: 'How fast weights stream through the chip — sets passes/sec. A100→H200 moves this.' },
+      batch: { min: 1, max: 128, step: 1, val: 8, label: 'Batch size', fillMax: 128,
+               fmt: v => v + ' users/pass',
+               def: 'Users sharing each forward pass. Demand-driven — OpenAI runs full, startups can’t.' },
+      util:  { min: 5, max: 100, step: 1, val: 40, label: 'Utilization',
+               fmt: v => v + '% of hours',
+               def: 'Share of rented hours with real traffic. 3am idle time costs full rent.' },
+      price: { min: 0.1, max: 5, step: 0.05, val: 2, label: 'Market price',
+               fmt: v => '$' + v.toFixed(2) + '/M tokens',
+               def: 'Set by the race to the bottom, not by your costs.' }
+    }
+  }
+};
+
+const NOMODS = { baseMult: 1, perMult: 1, speedMult: 1, tokMult: 1 };
+let mode = 'bakery';
+let tech = null;
+let showUses = false;
+const S = {};
+
+function calc(m, s, mods) {
+  const md = Object.assign({}, NOMODS, mods || {});
+  if (m === 'gpu') {
+    const eff = s.speed * md.speedMult;
+    const passMs = (20 * md.baseMult) / eff + s.batch * (0.15 * md.perMult) / eff;
+    const passes = 1000 / passMs;
+    const perUser = passes * md.tokMult;
+    const thr = s.batch * perUser;
+    const busyHr = thr * 3600;
+    const avgHr = busyHr * s.util / 100;
+    const cost = s.rent / (avgHr / 1e6);
+    return { passes, perUser, thr, busyHr, avgHr, cost, margin: s.price - cost };
+  } else {
+    const eff = s.speed * md.speedMult;
+    const cycleMin = (20 * md.baseMult + s.batch * 1 * md.perMult) / eff;
+    const bakes = 60 / cycleMin;
+    const busyHr = bakes * s.batch * md.tokMult;
+    const avgHr = busyHr * s.util / 100;
+    const cost = s.rent / avgHr;
+    return { cycles: bakes, wait: cycleMin, busyHr, avgHr, cost, margin: s.price - cost };
+  }
+}
+
+function costAtBatch(m, s, b, mods) {
+  return calc(m, Object.assign({}, s, { batch: b }), mods).cost;
+}
+function latAtBatch(m, s, b, mods) {
+  const r = calc(m, Object.assign({}, s, { batch: b }), mods);
+  return m === 'gpu' ? r.perUser : r.wait;
+}
+
+function feasibleBatch(use) {
+  const maxB = CFG[mode].sliders.batch.max;
+  if (use.thr === null) return maxB;
+  let best = 1;
+  for (let b = 1; b <= maxB; b++) {
+    const lat = latAtBatch(mode, S, b);
+    const ok = mode === 'gpu' ? lat >= use.thr : lat <= use.thr;
+    if (ok) best = b;
+  }
+  return best;
+}
+
+function money(v) {
+  if (!isFinite(v)) return '—';
+  if (v >= 100) return '$' + Math.round(v);
+  return '$' + v.toFixed(2);
+}
+function num(v) {
+  if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+  if (v >= 1e3) return Math.round(v).toLocaleString('en-US');
+  return v.toFixed(1);
+}
+
+function buildSliders() {
+  const cfg = CFG[mode];
+  const box = document.getElementById('sliders');
+  box.innerHTML = '';
+  for (const key of Object.keys(cfg.sliders)) {
+    const c = cfg.sliders[key];
+    S[key] = c.val;
+    const d = document.createElement('div');
+    d.className = 'sl';
+    d.innerHTML =
+      '<div class="row1"><label>' + c.label + '</label>' +
+      '<span class="val" id="v_' + key + '"></span></div>' +
+      '<input type="range" min="' + c.min + '" max="' + c.max + '" step="' + c.step +
+      '" value="' + c.val + '" id="s_' + key + '">' +
+      (c.fillMax ? '<div class="fill"><div id="fill_' + key + '"></div></div>' : '') +
+      '<div class="def">' + c.def + '</div>';
+    box.appendChild(d);
+    document.getElementById('s_' + key).addEventListener('input', e => {
+      S[key] = parseFloat(e.target.value);
+      render();
+    });
+  }
+}
+
+function buildScenarios() {
+  const cfg = CFG[mode];
+  const box = document.getElementById('scen');
+  let html = '<div class="row"><span class="lbl">Competitor overlay:</span>' +
+    '<button class="scbtn" id="t_none" onclick="setTech(null)">none</button>';
+  for (const t of cfg.techs) {
+    html += '<button class="scbtn" id="t_' + t.key + '" onclick="setTech(\'' + t.key +
+            '\')">' + t.label + '</button>';
+  }
+  html += '</div><div class="row"><span class="lbl">Customer use cases:</span>' +
+    '<button class="scbtn" id="u_toggle" onclick="toggleUses()">' +
+    (showUses ? 'shown' : 'hidden') + '</button></div>' +
+    '<div class="note" id="scenNote"></div>';
+  box.innerHTML = html;
+  syncScenButtons();
+}
+
+function syncScenButtons() {
+  const cfg = CFG[mode];
+  document.getElementById('t_none').className = 'scbtn' + (tech === null ? ' on' : '');
+  for (const t of cfg.techs) {
+    document.getElementById('t_' + t.key).className = 'scbtn' + (tech === t.key ? ' on' : '');
+  }
+  const u = document.getElementById('u_toggle');
+  u.className = 'scbtn' + (showUses ? ' on' : '');
+  u.textContent = showUses ? 'shown' : 'hidden';
+  let note = '';
+  if (tech) note += CFG[mode].techs.find(t => t.key === tech).note;
+  if (showUses) note += (note ? ' ' : '') + CFG[mode].useNote;
+  document.getElementById('scenNote').textContent = note;
+}
+
+function setTech(k) {
+  tech = (tech === k) ? null : k;
+  syncScenButtons();
+  render();
+}
+function toggleUses() {
+  showUses = !showUses;
+  syncScenButtons();
+  render();
+}
+function techMods() {
+  if (!tech) return null;
+  return CFG[mode].techs.find(t => t.key === tech).mods;
+}
+
+function render() {
+  const cfg = CFG[mode];
+  const r = calc(mode, S);
+
+  document.getElementById('eqForm').textContent = cfg.eqForm;
+  const utilTxt = S.util + '%';
+  let live;
+  if (mode === 'gpu') {
+    live = money(S.rent) + '/hr ÷ (' + num(r.busyHr) + ' tok/hr × ' + utilTxt +
+           ') = <b>' + money(r.cost) + ' per million tokens</b>';
+  } else {
+    live = money(S.rent) + '/hr ÷ (' + num(r.busyHr) + ' loaves/hr × ' + utilTxt +
+           ') = <b>' + money(r.cost) + ' per loaf</b>';
+  }
+  document.getElementById('eqLive').innerHTML = live;
+
+  for (const key of Object.keys(cfg.sliders)) {
+    document.getElementById('v_' + key).textContent = cfg.sliders[key].fmt(S[key]);
+    const f = document.getElementById('fill_' + key);
+    if (f) f.style.width = (100 * S[key] / cfg.sliders[key].fillMax) + '%';
+  }
+
+  const outs = document.getElementById('outs');
+  if (mode === 'gpu') {
+    let lat, latNote;
+    if (r.perUser >= 35) { lat = 'feels fast'; latNote = 'users are happy'; }
+    else if (r.perUser >= 18) { lat = 'acceptable'; latNote = 'usable, not snappy'; }
+    else { lat = 'sluggish'; latNote = 'users will churn'; }
+    outs.innerHTML =
+      out('Passes per second', r.passes.toFixed(1), 'one weight-read each') +
+      out('Throughput', num(r.thr) + ' tok/s', 'passes × batch, while busy') +
+      out('Each user sees', r.perUser.toFixed(0) + ' tok/s', lat + ' — ' + latNote) +
+      out('Made per hour (avg)', num(r.avgHr) + ' tok', 'after idle hours') +
+      out('Your cost', money(r.cost) + '/M', 'the equation’s answer') +
+      out('Market price', money(S.price) + '/M', 'you don’t control this');
+  } else {
+    outs.innerHTML =
+      out('One bake takes', r.wait.toFixed(0) + ' min', '20 min heat + 1 min/loaf') +
+      out('Bakes per hour', r.cycles.toFixed(1), '60 ÷ bake time') +
+      out('Loaves per busy hour', num(r.busyHr), 'bakes × loaves per bake') +
+      out('Loaves per hour (avg)', num(r.avgHr), 'after empty hours') +
+      out('Your cost', money(r.cost) + '/loaf', 'the equation’s answer') +
+      out('Market price', money(S.price) + '/loaf', 'you don’t control this');
+  }
+
+  const v = document.getElementById('verdict');
+  const m = r.margin;
+  const per = mode === 'gpu' ? 'per million tokens' : 'per loaf';
+  if (m >= 0) {
+    v.innerHTML = '<span class="word" style="color:var(--good)">Profit</span> — you keep ' +
+      money(m) + ' ' + per + '<small>price ' + money(S.price) + ' − cost ' +
+      money(r.cost) + '. You’re below the floor — for now.</small>';
+  } else {
+    v.innerHTML = '<span class="word" style="color:var(--bad)">Loss</span> — you burn ' +
+      money(-m) + ' ' + per + '<small>price ' + money(S.price) + ' − cost ' +
+      money(r.cost) + '. This is Mistral in Dec 2023: selling below cost.</small>';
+  }
+
+  document.getElementById('legCost').textContent = cfg.costLabel + ' (as batch size varies)';
+  const compOn = tech !== null;
+  document.getElementById('legComp1').style.display = compOn ? '' : 'none';
+  if (compOn) {
+    document.getElementById('legComp1t').textContent =
+      'competitor: ' + cfg.techs.find(t => t.key === tech).label.toLowerCase();
+  }
+  document.getElementById('chartHint').textContent =
+    'Filling the batch pushes your cost down — but watch the "Each user sees" tile above: ' +
+    'the fuller the batch, the worse the experience. Hover for numbers; click the chart to move your batch slider.';
+  drawCharts(r);
+}
+
+function out(k, v, n) {
+  return '<div class="out"><div class="k">' + k + '</div><div class="v">' + v +
+         '</div><div class="n">' + n + '</div></div>';
+}
+
+const PADL = 52, PADR = 14, PADT = 12, W = 600;
+
+function xScale(maxB) {
+  return b => PADL + (b - 1) / (maxB - 1) * (W - PADL - PADR);
+}
+
+function gridAndTicks(x, yMax, H, padB, fmtY, maxB) {
+  let s = '';
+  for (let i = 0; i <= 3; i++) {
+    const cy = PADT + i / 3 * (H - PADT - padB);
+    const cv = yMax * (1 - i / 3);
+    s += '<line x1="' + PADL + '" y1="' + cy + '" x2="' + (W - PADR) + '" y2="' + cy +
+         '" stroke="var(--border)" stroke-width="1"/>' +
+         '<text x="' + (PADL - 8) + '" y="' + (cy + 4) +
+         '" text-anchor="end" font-size="11" fill="var(--text-muted)">' + fmtY(cv) + '</text>';
+  }
+  const ticks = maxB > 40 ? [1, 32, 64, 96, 128] : [1, 5, 10, 15, 20];
+  for (const t of ticks) {
+    s += '<text x="' + x(t) + '" y="' + (H - 6) +
+         '" text-anchor="middle" font-size="11" fill="var(--text-muted)">' + t + '</text>';
+  }
+  return s;
+}
+
+function linePath(x, yOf, maxB, valAt) {
+  let p = '';
+  for (let b = 1; b <= maxB; b++) {
+    p += (b === 1 ? 'M' : 'L') + x(b).toFixed(1) + ' ' + yOf(valAt(b)).toFixed(1) + ' ';
+  }
+  return p;
+}
+
+function attachHover(svgId, valAt, compAt, fmtVal, maxB, x) {
+  const svg = document.getElementById(svgId);
+  const tip = document.getElementById('tip');
+  const box = svg.closest('.chartbox');
+  const snap = e => {
+    const rect = svg.getBoundingClientRect();
+    const sx = (e.clientX - rect.left) * (W / rect.width);
+    return Math.max(1, Math.min(maxB,
+      Math.round(1 + (sx - PADL) / (W - PADL - PADR) * (maxB - 1))));
+  };
+  svg.onmousemove = e => {
+    const b = snap(e);
+    const bRect = box.getBoundingClientRect();
+    tip.style.display = 'block';
+    tip.style.left = Math.min(e.clientX - bRect.left + 14, bRect.width - 210) + 'px';
+    tip.style.top = (e.clientY - bRect.top - 34) + 'px';
+    let txt = 'batch ' + b + ': you ' + fmtVal(valAt(b));
+    if (compAt) txt += ' · rival ' + fmtVal(compAt(b));
+    tip.textContent = txt;
+  };
+  svg.onmouseleave = () => { tip.style.display = 'none'; };
+  svg.onclick = e => {
+    S.batch = snap(e);
+    document.getElementById('s_batch').value = S.batch;
+    render();
+  };
+}
+
+function drawCharts(r) {
+  const cfg = CFG[mode];
+  const maxB = cfg.sliders.batch.max;
+  const x = xScale(maxB);
+  const mods = techMods();
+
+  const H1 = 220, padB1 = 26;
+  const yMax1 = cfg.costYMax;
+  const y1 = c => {
+    const t = Math.min(c, yMax1) / yMax1;
+    return PADT + (1 - t) * (H1 - PADT - padB1) + (c > yMax1 ? -6 : 0);
+  };
+  const costAt = b => costAtBatch(mode, S, b);
+  const compCostAt = mods ? (b => costAtBatch(mode, S, b, mods)) : null;
+
+  document.getElementById('chart').innerHTML =
+    gridAndTicks(x, yMax1, H1, padB1, money, maxB) +
+    '<line x1="' + PADL + '" y1="' + y1(S.price) + '" x2="' + (W - PADR) + '" y2="' + y1(S.price) +
+    '" stroke="var(--series-2)" stroke-width="2" stroke-dasharray="6 4"/>' +
+    (compCostAt ? '<path d="' + linePath(x, y1, maxB, compCostAt) +
+      '" fill="none" stroke="var(--series-4)" stroke-width="2" stroke-dasharray="5 4"/>' : '') +
+    '<path d="' + linePath(x, y1, maxB, costAt) + '" fill="none" stroke="var(--series-1)" stroke-width="2"/>' +
+    '<circle cx="' + x(S.batch) + '" cy="' + y1(r.cost) + '" r="6" fill="var(--series-1)"' +
+    ' stroke="var(--surface-1)" stroke-width="2"/>';
+  attachHover('chart', costAt, compCostAt,
+    v => money(v) + (mode === 'gpu' ? '/M' : '/loaf'), maxB, x);
+
+  document.getElementById('useBox').style.display = showUses ? '' : 'none';
+  if (showUses) drawChart3();
+}
+
+function drawChart3() {
+  const cfg = CFG[mode];
+  const maxB = cfg.sliders.batch.max;
+  const x = xScale(maxB);
+  const H3 = 200, padB3 = 26;
+  const yMax3 = cfg.costYMax;
+  const y3 = c => {
+    const t = Math.min(c, yMax3) / yMax3;
+    return PADT + (1 - t) * (H3 - PADT - padB3) + (c > yMax3 ? -6 : 0);
+  };
+  const costAt = b => costAtBatch(mode, S, b);
+  document.getElementById('legUse').textContent =
+    'same cost curve — each customer type pinned to its spot';
+
+  let marks = '';
+  const offsets = [
+    { dy: -10, anchor: 'start', dx: 9 },
+    { dy: -18, anchor: 'middle', dx: 0 },
+    { dy: -8, anchor: 'end', dx: -9 }
+  ];
+  cfg.uses.forEach((u, i) => {
+    const b = feasibleBatch(u);
+    const bx = x(b), by = y3(costAt(b));
+    const o = offsets[i % offsets.length];
+    marks +=
+      '<circle cx="' + bx + '" cy="' + by + '" r="6" fill="var(--series-1)"' +
+      ' stroke="var(--surface-1)" stroke-width="2"/>' +
+      '<text x="' + (bx + o.dx) + '" y="' + (by + o.dy) +
+      '" text-anchor="' + o.anchor + '" font-size="11.5" fill="var(--text-primary)">' +
+      u.name + '  ' + money(costAt(b)) + '</text>';
+  });
+
+  document.getElementById('chart3').innerHTML =
+    gridAndTicks(x, yMax3, H3, padB3, money, maxB) +
+    '<path d="' + linePath(x, y3, maxB, costAt) +
+    '" fill="none" stroke="var(--series-1)" stroke-width="2"/>' +
+    marks;
+}
+
+function setMode(m) {
+  mode = m;
+  tech = null;
+  showUses = false;
+  document.getElementById('mBakery').className = m === 'bakery' ? 'on' : '';
+  document.getElementById('mGpu').className = m === 'gpu' ? 'on' : '';
+  buildSliders();
+  buildScenarios();
+  render();
+}
+
+setMode('bakery');
+</script>
+</body>
+</html>
