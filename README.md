@@ -6,11 +6,13 @@ An interactive, single-file HTML playground for exploring the economics of LLM i
 
 Drag the sliders and watch every part of the equation move in real time.
 
-## Try it
+## Try it live
 
-No install needed — just open [`inference_playground.html`](inference_playground.html) in your browser:
+**[Open the playground](https://so-riadiculous.github.io/inference-cost-playground/inference_playground.html)** — runs right in your browser, no download needed.
 
-- **Download and open locally**: click `inference_playground.html` in this repo, then click "Download raw file" (or use "Raw" → save as), then double-click the downloaded file to open it in your browser.
+## Run it locally
+
+- **Download**: click [`inference_playground.html`](inference_playground.html) in this repo, then use the "Download raw file" button (or Raw → save as), then double-click the downloaded file to open it in your browser.
 - Or clone the repo and open the file directly:
 
 ```bash
